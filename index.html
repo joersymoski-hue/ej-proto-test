@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Edward Jones — Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ─────────────────────────────────────────
+       PAGE LOAD ANIMATION
+       Matches Figma prototype: shell (sidebar +
+       header) immediately visible; content
+       sections reveal staggered top-to-bottom.
+    ───────────────────────────────────────── */
+    @keyframes revealUp {
+      from { opacity: 0; transform: translateY(22px); }
+      to   { opacity: 1; transform: none; }
+    }
+
+    /* Thin progress bar that sweeps across the header top edge */
+    @keyframes progressBar {
+      from { transform: scaleX(0); }
+      to   { transform: scaleX(1); }
+    }
+
+    .load-bar {
+      position: fixed;
+      top: 0; left: 0;
+      height: 2px;
+      width: 100%;
+      background: var(--yellow);
+      transform-origin: left center;
+      transform: scaleX(0);
+      z-index: 9999;
+      pointer-events: none;
+      animation: progressBar 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+    .load-bar.done {
+      opacity: 0;
+      transition: opacity 0.3s ease 0.1s;
+    }
+
+    /* All sections start invisible */
+    [data-reveal] { opacity: 0; }
+
+    /* Once body.loaded, each section animates in with its own delay */
+    body.loaded [data-reveal] {
+      animation: revealUp 0.72s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    body.loaded [data-reveal="0"] { animation-delay: 120ms; }
+    body.loaded [data-reveal="1"] { animation-delay: 280ms; }
+    body.loaded [data-reveal="2"] { animation-delay: 430ms; }
+    body.loaded [data-reveal="3"] { animation-delay: 570ms; }
+
+    :root {
+      --yellow:      #fad141;
+      --black:       #19191a;
+      --charcoal:    #3c3d3f;
+      --teal:        #2bab81;
+      --teal-light:  #0076a0;
+      --purple:      #514396;
+      --coral:       #fa784c;
+      --dark-card:   #303030;
+      --grey-light:  #f2f3f7;
+      --grey-pale:   #f5f5f5;
+      --grey-border: #e5e5e5;
+      --nav-active:  #e0e2ea;
+      --green-badge: #56a984;
+      --teal-ann-bg: rgba(132, 208, 178, 0.19);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+      background: #fff;
+      color: var(--black);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    img { display: block; max-width: 100%; }
+    button { font-family: inherit; cursor: pointer; }
+
+    /* ─────────────────────────────────────────
+       SIDEBAR  (desktop only, fixed left rail)
+    ───────────────────────────────────────── */
+    .sidebar {
+      display: none;
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 104px;
+      background: #fff;
+      flex-direction: column;
+      align-items: center;
+      padding: 25px 32px 38px;
+      gap: 50px;
+      z-index: 200;
+    }
+
+    .sidebar-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: #fbcb29;
+      box-shadow:
+        0px 1.667px 3.333px rgba(0,0,0,0.08),
+        0px 5.833px 5.833px rgba(0,0,0,0.07),
+        0px 13.333px 8.333px rgba(0,0,0,0.04),
+        0px 24.167px 10px rgba(0,0,0,0.01);
+    }
+    .sidebar-logo img {
+      width: 81.76%; height: 81.76%;
+      object-fit: contain;
+      display: block;
+      margin-left: 10.57%;
+      margin-top: 11.23%;
+    }
+
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      flex: 1;
+    }
+
+    .sidebar-nav-item {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+    .sidebar-nav-item:hover { background: var(--nav-active); }
+    .sidebar-nav-item.active { background: var(--nav-active); }
+
+    .sidebar-nav-item svg {
+      width: 20px; height: 20px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .sidebar-avatar {
+      width: 40px; height: 40px;
+      border-radius: 50%; overflow: hidden; flex-shrink: 0;
+    }
+    .sidebar-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* ─────────────────────────────────────────
+       MAIN WRAPPER
+    ───────────────────────────────────────── */
+    .main-wrapper {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* ─────────────────────────────────────────
+       HEADER
+    ───────────────────────────────────────── */
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+      padding: 0 16px;
+      gap: 8px;
+    }
+
+    .header-logo {
+      width: 32px; height: 32px;
+      border-radius: 8px; overflow: hidden; flex-shrink: 0;
+    }
+    .header-logo img { width: 100%; height: 100%; object-fit: cover; }
+
+    .header-nav {
+      display: flex;
+      gap: 60px;
+      align-items: center;
+      flex: 1;
+    }
+
+    .hnav-item {
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 400;
+      color: var(--charcoal);
+      cursor: pointer;
+      white-space: nowrap;
+      letter-spacing: -0.02em;
+      transition: background 0.15s;
+      border: none;
+      background: transparent;
+    }
+    .hnav-item:hover { background: var(--grey-pale); }
+    .hnav-item.active { background: var(--nav-active); font-weight: 600; color: var(--charcoal); }
+
+    .header-actions {
+      display: none;
+      gap: 10px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .action-btn {
+      padding: 0 20px;
+      height: 40px;
+      border: 1px solid rgba(0,0,0,0.2);
+      border-radius: 100px;
+      font-size: 14px;
+      color: var(--charcoal);
+      background: transparent;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      transition: background 0.15s;
+      display: flex;
+      align-items: center;
+    }
+    .action-btn:hover { background: var(--grey-pale); }
+
+    /* ─────────────────────────────────────────
+       CONTENT AREA
+    ───────────────────────────────────────── */
+    .content {
+      padding: 24px 16px 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 40px;
+      max-width: 1340px;
+      width: 100%;
+    }
+
+    /* ─────────────────────────────────────────
+       TYPOGRAPHY HELPERS
+    ───────────────────────────────────────── */
+    .section-heading {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--black);
+      line-height: 1.2;
+      margin-bottom: 16px;
+    }
+
+    .greeting {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin-bottom: 16px;
+      line-height: 1.2;
+    }
+
+    /* ─────────────────────────────────────────
+       SECTION 1: WHAT'S NEW
+    ───────────────────────────────────────── */
+    .whats-new-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 64px;
+    }
+
+    /* Yellow deposit card */
+    .deposit-card {
+      background: var(--yellow);
+      border-radius: 12px;
+      padding: 40px 40px 0;
+      position: relative;
+      overflow: hidden;
+      min-height: 480px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .deposit-label {
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: rgba(0,0,0,0.6);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .deposit-amount {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--black);
+      line-height: 1.1;
+      margin-bottom: 16px;
+      max-width: 449px;
+    }
+
+    .deposit-desc {
+      font-size: 16px;
+      line-height: 1.42;
+      color: rgba(0,0,0,0.75);
+      max-width: 358px;
+      letter-spacing: -0.03em;
+      flex: 1;
+    }
+
+    .deposit-footer {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 24px 0 40px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .deposit-cta {
+      background: var(--black);
+      color: #fff;
+      border: none;
+      border-radius: 100px;
+      padding: 0 30px;
+      height: 56px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+    }
+    .deposit-cta:hover { background: #333; }
+
+    .advisor-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .advisor-avatar {
+      width: 56px; height: 56px;
+      border-radius: 50%; overflow: hidden; flex-shrink: 0;
+    }
+    .advisor-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    .advisor-info { font-size: 12px; line-height: 1.42; color: rgba(0,0,0,0.6); }
+    .advisor-info strong { font-weight: 600; }
+
+    /* Deposit card bar illustration */
+    .deposit-bars {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .d-bar {
+      position: absolute;
+      width: 16.2%;
+      border-radius: 8px 8px 0 0;
+    }
+    .d-bar-white { background: rgba(255,255,255,0.9); }
+    .d-bar-teal  { background: #0076a0; mix-blend-mode: multiply; opacity: 0.8; }
+
+    /* News panel */
+    .news-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 30px;
+    }
+
+    .news-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .news-label {
+      font-size: 16px;
+      color: #8f8f8f;
+      letter-spacing: -0.03em;
+    }
+
+    .play-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 20px;
+      height: 40px;
+      border: 1px solid rgba(0,0,0,0.2);
+      border-radius: 100px;
+      font-size: 14px;
+      color: var(--charcoal);
+      background: transparent;
+      letter-spacing: -0.02em;
+      cursor: pointer;
+    }
+    .play-btn:hover { background: var(--grey-pale); }
+
+    .news-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .news-divider {
+      height: 0;
+      border: none;
+      border-top: 1px solid var(--grey-border);
+      margin: 0;
+    }
+
+    .news-copy { flex: 1; }
+    .news-headline {
+      font-size: 16px;
+      line-height: 1.42;
+      color: var(--black);
+      letter-spacing: -0.03em;
+      margin-bottom: 4px;
+    }
+    .news-headline strong { font-weight: 700; display: block; }
+    .news-date { font-size: 14px; color: rgba(0,0,0,0.6); margin-top: 4px; }
+
+    .news-thumb {
+      width: 100px; height: 100px;
+      border-radius: 5px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .news-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .news-thumb.teal { background: var(--teal); }
+    .news-thumb-vvo {
+      width: 100px; height: 100px;
+      border-radius: 5px;
+      background: #f2f3f7;
+      overflow: hidden;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .news-thumb-vvo img {
+      position: absolute;
+      width: 127%; height: 127%;
+      top: -14%; left: -12%;
+      object-fit: cover;
+      transform: rotate(46.5deg);
+    }
+
+    /* ─────────────────────────────────────────
+       SECTION 2: PORTFOLIO
+    ───────────────────────────────────────── */
+    .portfolio-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .portfolio-amount {
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--black);
+      line-height: 1.1;
+      margin-top: 4px;
+    }
+
+    .events-btn {
+      padding: 8px 16px;
+      border: 1px solid rgba(0,0,0,0.2);
+      border-radius: 100px;
+      font-size: 12px;
+      color: var(--charcoal);
+      background: transparent;
+      white-space: nowrap;
+      letter-spacing: -0.02em;
+      align-self: flex-start;
+    }
+    .events-btn:hover { background: var(--grey-pale); }
+
+    /* Time tabs row */
+    .time-tabs {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .ttab {
+      padding: 5px 9px;
+      border-radius: 10px;
+      font-size: 11px;
+      color: #7c7c7c;
+      background: transparent;
+      border: none;
+      letter-spacing: -0.01em;
+    }
+    .ttab:hover { background: var(--grey-light); }
+    .ttab.active {
+      background: var(--grey-light);
+      color: var(--black);
+      font-weight: 700;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 10px;
+      font-size: 11px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .badge.green { background: var(--green-badge); color: #fff; }
+    .badge.grey  { background: var(--grey-pale); color: var(--black); }
+    .badge img   { width: 13px; height: 13px; }
+
+    /* ── CHART (faithful Figma reproduction) ─── */
+    /*
+     * Reference frame: 1179 × 415 px (full chart block including
+     * y-axis column and headroom for floating annotation pills).
+     * All child positions expressed as % of this reference.
+     *
+     * Key coordinates (px → %) from node 59:748:
+     *   y-axis col : left=0, top=3.9%, w=4.97%, h=65.8%
+     *   Line10/11  : left=4.97%, top=10.7%, w=95.03%, h=82.4%
+     *   Line12     : left=4.97%, top=33.1%, w=95.03%, h=60.2%
+     *   baseline   : top=93.4%
+     *   x-labels   : top=95.9%, left=4.97%, w=95.03%
+     */
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+      /* 1179:415 = 2.843 — reserve full height including annotation headroom */
+      aspect-ratio: 1179 / 415;
+      min-height: 140px;
+      overflow: visible;
+      margin-bottom: 16px;
+    }
+
+    /* Y-axis labels — 4 individually positioned */
+    .c-ylabel {
+      position: absolute;
+      left: 0;
+      width: 4.6%;
+      font-size: clamp(7px, 0.9vw, 10px);
+      color: #757575;
+      text-align: right;
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+      line-height: 1;
+    }
+
+    /* Chart line images (all rotate 180° — Figma stores with flipped Y) */
+    .c-img {
+      position: absolute;
+      object-fit: fill;
+      transform: rotate(180deg);
+      display: block;
+    }
+    /* Line10 + Line11: full chart data height */
+    .c-img-l1 { left: 4.97%; top: 10.7%; width: 95.03%; height: 82.4%; z-index: 2; }
+    .c-img-l2 { left: 4.97%; top: 10.7%; width: 95.03%; height: 82.4%; z-index: 3; }
+    /* Line12 (area fill): starts lower — top=33.1%, h=60.2% */
+    .c-img-fill { left: 4.97%; top: 33.1%; width: 95.03%; height: 60.2%; z-index: 1; }
+
+    /* Baseline */
+    .c-baseline {
+      position: absolute;
+      left: 0; right: 0;
+      top: 93.4%;
+      height: 1.5px;
+      background: rgba(0,0,0,0.08);
+    }
+
+    /* X-axis labels row */
+    .c-xaxis {
+      position: absolute;
+      left: 4.97%; width: 95.03%;
+      top: 95.9%;
+      display: flex;
+      justify-content: space-between;
+    }
+    .c-xaxis span {
+      font-size: clamp(7px, 0.9vw, 10px);
+      color: #757575;
+    }
+
+    /* Annotation layer (tablet+) */
+    .c-ann {
+      display: none;
+      position: absolute;
+      inset: 0;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 10;
+    }
+    @media (min-width: 768px) { .c-ann { display: block; } }
+
+    /* Annotation pill */
+    .c-pill {
+      position: absolute;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: clamp(8px, 0.85vw, 11px);
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+      line-height: 1;
+    }
+    .c-pill img { width: clamp(7px,0.9vw,11px); height: clamp(11px,1.4vw,17px); flex-shrink: 0; }
+    .c-pill.teal { background: rgba(132,208,178,0.19); color: #2bab81; }
+    .c-pill.grey { background: #f5f5f5; color: #19191a; }
+
+    /* Drop line (vertical dashed, CSS-drawn) */
+    .c-dropline {
+      position: absolute;
+      width: 1px;
+      border-left: 1px dashed rgba(0,0,0,0.13);
+    }
+
+    /* Event dots */
+    .c-dot {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: block;
+    }
+
+    /* Portfolio bottom 2-col */
+    .portfolio-bottom {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 64px;
+      margin-top: 88px;
+    }
+
+    /* Nutshell card */
+    .nutshell {
+      background: var(--dark-card);
+      border-radius: 12px;
+      padding: 24px;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .nutshell-spark {
+      display: block;
+      color: var(--yellow);
+      font-size: 18px;
+      line-height: 1;
+      margin-bottom: 14px;
+    }
+
+    .nutshell-body {
+      font-size: 16px;
+      line-height: 1.4;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+      flex: 1;
+    }
+    .nutshell-heading {
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .nutshell-date {
+      font-size: 14px;
+      color: rgba(255,255,255,0.6);
+      letter-spacing: 0.03em;
+      margin-bottom: 18px;
+    }
+
+    .nutshell-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .nutshell-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--yellow);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+    }
+    .nutshell-link img { width: 14px; height: 14px; }
+
+    .nutshell-avatars {
+      display: flex;
+      flex-shrink: 0;
+    }
+    .nutshell-avatars img {
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      border: 2px solid var(--dark-card);
+      object-fit: cover;
+      margin-left: -8px;
+    }
+    .nutshell-avatars img:first-child { margin-left: 0; }
+
+    /* Breakdown card */
+    .breakdown {
+      background: #fff;
+      border-radius: 12px;
+    }
+    .breakdown-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #19191a;
+      letter-spacing: -0.03em;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--grey-border);
+    }
+    .breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--grey-border);
+      font-size: 16px;
+      letter-spacing: -0.03em;
+    }
+    .breakdown-row .lbl { color: #19191a; }
+    .breakdown-row .val { font-weight: 700; }
+
+    /* ─────────────────────────────────────────
+       SECTION 3: GOALS
+    ───────────────────────────────────────── */
+    .goals-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .goal-card {
+      border-radius: 5px;
+      padding: 29px 16px 14px 29px;
+      position: relative;
+      overflow: hidden;
+      min-height: 150px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .goal-card-purple { background: var(--purple); }
+    .goal-card-teal   { background: var(--teal); }
+    .goal-card-coral  { background: var(--coral); }
+
+    .goal-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -0.03em;
+      margin-bottom: 0;
+      line-height: 1.42;
+    }
+    .goal-amount {
+      font-size: 16px;
+      font-weight: 400;
+      color: rgba(255,255,255,0.85);
+      letter-spacing: -0.03em;
+      line-height: 1.42;
+    }
+
+    .goal-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .goal-check {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .goal-check svg {
+      width: 10px; height: 10px;
+      stroke: #fff; fill: none;
+      stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .goal-on-track {
+      font-size: 14px;
+      color: rgba(255,255,255,0.9);
+      letter-spacing: -0.02em;
+    }
+
+    /* Ring illustration layers */
+    .goal-ring-outer {
+      position: absolute;
+      left: 71.3%;
+      top: 50%;
+      width: 20.6%;
+      aspect-ratio: 1;
+      transform: translateY(-50%) rotate(180deg) scaleY(-1);
+      pointer-events: none;
+    }
+    .goal-ring-outer img { width: 100%; height: 100%; display: block; }
+
+    .goal-ring-inner {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+    .goal-ring-inner img { width: 100%; height: 100%; display: block; }
+
+    .goal-ring-inner-lg {
+      left: 72.0%;
+      width: 19.4%;
+      aspect-ratio: 73.787 / 75.537;
+    }
+    .goal-ring-inner-sm {
+      left: 81.5%;
+      width: 9.9%;
+      aspect-ratio: 37.768 / 75.537;
+    }
+
+    .goal-icon {
+      position: absolute;
+      left: 81.6%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 20px; height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .goal-icon svg { width: 20px; height: 20px; }
+
+    /* Suggested goals */
+    .suggested-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--charcoal);
+      letter-spacing: 0.03em;
+      margin: 18px 0 10px;
+    }
+    .spark { color: var(--yellow); font-size: 14px; }
+
+    .suggested-card {
+      background: #fff;
+      border: 1px solid rgba(0,0,0,0.1);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .suggested-copy { flex: 1; }
+    .suggested-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #3e3e3e;
+      margin-bottom: 3px;
+      letter-spacing: -0.01em;
+    }
+    .suggested-desc {
+      font-size: 12px;
+      color: #777;
+      line-height: 1.4;
+    }
+    .suggested-icon {
+      width: 48px; height: 48px;
+      border-radius: 50%; overflow: hidden; flex-shrink: 0;
+    }
+    .suggested-icon img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* ─────────────────────────────────────────
+       BOTTOM NAV (mobile)
+    ───────────────────────────────────────── */
+    .bottom-nav {
+      position: fixed;
+      inset: auto 0 0 0;
+      height: 58px;
+      background: #fff;
+      border-top: 1px solid var(--grey-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 4px;
+      z-index: 150;
+    }
+
+    .bnav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .bnav-item.active { background: var(--nav-active); }
+    .bnav-item svg {
+      width: 20px; height: 20px;
+      stroke: #999; fill: none;
+      stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .bnav-item.active svg { stroke: var(--black); }
+    .bnav-label { font-size: 9px; color: #aaa; letter-spacing: 0.01em; }
+    .bnav-item.active .bnav-label { color: var(--black); font-weight: 600; }
+
+    /* ─────────────────────────────────────────
+       RESPONSIVE — TABLET 640+
+    ───────────────────────────────────────── */
+    @media (min-width: 640px) {
+      .greeting { font-size: 26px; }
+      .deposit-amount { font-size: 48px; }
+      .portfolio-amount { font-size: 52px; }
+      .section-heading { font-size: 28px; }
+      .goals-grid { grid-template-columns: repeat(3, 1fr); }
+      .suggested-card { max-width: calc((100% - 20px) / 3); }
+      .nutshell-body { font-size: 18px; }
+    }
+
+    /* ─────────────────────────────────────────
+       RESPONSIVE — TABLET LARGE 768+
+    ───────────────────────────────────────── */
+    @media (min-width: 768px) {
+      .header { padding: 0 32px; height: 64px; }
+      .header-actions { display: flex; }
+      .header-logo { display: none; }
+      .content { padding: 32px 32px 72px; gap: 48px; }
+      .whats-new-grid { grid-template-columns: 1fr 1fr; }
+      .portfolio-bottom { grid-template-columns: 1fr 1fr; }
+      .deposit-amount { font-size: 48px; }
+      .chart-ann-layer { display: block; }
+    }
+
+    /* ─────────────────────────────────────────
+       RESPONSIVE — DESKTOP 1024+
+    ───────────────────────────────────────── */
+    @media (min-width: 1024px) {
+      .sidebar { display: flex; }
+      .main-wrapper { margin-left: 104px; }
+      .bottom-nav { display: none; }
+      .header { padding: 0 80px; height: 72px; }
+      .header-logo { display: none; }
+      .content { padding: 40px 80px 60px; gap: 60px; }
+      .greeting { font-size: 36px; margin-bottom: 20px; }
+      .whats-new-grid { grid-template-columns: 740px 1fr; }
+      section[aria-label="Portfolio"] { margin-top: 44px; }
+      .deposit-amount { font-size: 64px; }
+      .deposit-card { padding: 40px 40px 0; min-height: 480px; }
+      .portfolio-amount { font-size: 64px; }
+      .section-heading { font-size: 36px; }
+      .nutshell-body { font-size: 22px; }
+      .nutshell { padding: 36px; }
+      .news-thumb-vvo { width: 88px; height: 88px; }
+    }
+  </style>
+  <script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
+</head>
+<body>
+
+  <!-- ── SIDEBAR ── -->
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="sidebar-logo">
+      <img src="https://www.figma.com/api/mcp/asset/c3ec857f-68db-4de7-85e7-302fb1338ad9" alt="Edward Jones">
+    </div>
+    <nav class="sidebar-nav">
+      <!-- Home / Overview -->
+      <div class="sidebar-nav-item active" title="Overview">
+        <svg viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+          <path d="M9.47 2.22a.75.75 0 0 1 1.06 0l7.25 7.03a.75.75 0 0 1-1.04 1.08L16 9.64V17a1 1 0 0 1-1 1h-3.25v-4.5h-3.5V18H5a1 1 0 0 1-1-1V9.64l-.74.69a.75.75 0 1 1-1.04-1.08L9.47 2.22Z"/>
+        </svg>
+      </div>
+      <!-- Messages -->
+      <div class="sidebar-nav-item" title="Messages">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+          <path d="M17 3H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2v3l4-3h8a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1Z"/>
+        </svg>
+      </div>
+      <!-- Goals / Target -->
+      <div class="sidebar-nav-item" title="Goals">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="10" cy="10" r="8"/>
+          <circle cx="10" cy="10" r="4.5"/>
+          <circle cx="10" cy="10" r="1.5" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <!-- Portfolio / Chart -->
+      <div class="sidebar-nav-item" title="Portfolio">
+        <svg viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2"  y="11" width="4" height="7" rx="1"/>
+          <rect x="8"  y="7"  width="4" height="11" rx="1"/>
+          <rect x="14" y="3"  width="4" height="15" rx="1"/>
+        </svg>
+      </div>
+      <!-- Accounts / List -->
+      <div class="sidebar-nav-item" title="Accounts">
+        <svg viewBox="0 0 20 20" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2" y="3.5" width="16" height="2"   rx="1"/>
+          <rect x="2" y="9"   width="16" height="2"   rx="1"/>
+          <rect x="2" y="14.5" width="16" height="2"  rx="1"/>
+        </svg>
+      </div>
+    </nav>
+    <div class="sidebar-avatar">
+      <img src="https://www.figma.com/api/mcp/asset/61ced7a2-1bf8-463d-8bdc-2ddec00b8b53" alt="Profile">
+    </div>
+  </aside>
+
+  <!-- ── LOAD PROGRESS BAR ── -->
+  <div class="load-bar" id="loadBar" aria-hidden="true"></div>
+
+  <!-- ── MAIN WRAPPER ── -->
+  <div class="main-wrapper">
+
+    <!-- ── HEADER ── -->
+    <header class="header">
+      <div class="header-logo">
+        <img src="https://www.figma.com/api/mcp/asset/70fa561d-06a2-4a43-abf9-481c78a5b353" alt="Edward Jones">
+      </div>
+      <nav class="header-nav">
+        <button class="hnav-item active">Overview</button>
+        <button class="hnav-item">Accounts</button>
+        <button class="hnav-item">Take action</button>
+      </nav>
+      <div class="header-actions">
+        <button class="action-btn">Move money</button>
+        <button class="action-btn">Trade</button>
+        <button class="action-btn">Automate bills</button>
+      </div>
+    </header>
+
+    <!-- ── SCROLLABLE CONTENT ── -->
+    <main>
+      <div class="content">
+
+        <!-- ════════════════════════════════
+             SECTION 1 — WHAT'S NEW
+        ════════════════════════════════ -->
+        <section aria-label="What's new">
+          <h1 class="greeting" data-reveal="0">Alex, here's what's new</h1>
+          <div class="whats-new-grid" data-reveal="1">
+
+            <!-- Yellow Deposit Card -->
+            <div class="deposit-card" role="button" tabindex="0">
+              <p class="deposit-label">TAKE ACTION</p>
+              <h2 class="deposit-amount">$75K deposit<br>received</h2>
+              <p class="deposit-desc">This looks like a one-time gift. We can help you choose an optional way to allocate your funds into your wealth plan</p>
+              <div class="deposit-footer">
+                <button class="deposit-cta">Discuss my allocation</button>
+                <div class="advisor-row">
+                  <div class="advisor-avatar">
+                    <img src="https://www.figma.com/api/mcp/asset/a847e6ef-f842-4bf2-b1b8-16b09349e779" alt="Meghan K.">
+                  </div>
+                  <div class="advisor-info">
+                    with <strong>Meghan K.</strong><br>Your personal advisor
+                  </div>
+                </div>
+              </div>
+              <!-- Bar chart illustration (node 59-997, 740×480 reference) -->
+              <div class="deposit-bars" aria-hidden="true">
+                <div class="d-bar d-bar-white" style="left:67.6%;top:52.7%;height:69.8%"></div>
+                <div class="d-bar d-bar-teal"  style="left:68.9%;top:50.6%;height:69.8%"></div>
+                <div class="d-bar d-bar-white" style="left:79.7%;top:40.2%;height:69.8%"></div>
+                <div class="d-bar d-bar-teal"  style="left:81.1%;top:38.1%;height:69.8%"></div>
+                <div class="d-bar d-bar-white" style="left:91.9%;top:24.0%;height:81.3%"></div>
+                <div class="d-bar d-bar-teal"  style="left:93.2%;top:21.5%;height:81.3%"></div>
+              </div>
+            </div>
+
+            <!-- Market Highlights News Panel -->
+            <div class="news-panel">
+              <div class="news-header-row">
+                <span class="news-label">Market highlights</span>
+                <button class="play-btn">
+                  <svg width="9" height="10" viewBox="0 0 9 10" fill="currentColor"><path d="M0 0l9 5-9 5V0z"/></svg>
+                  Play all
+                </button>
+              </div>
+
+              <div class="news-item">
+                <div class="news-copy">
+                  <p class="news-headline">
+                    <strong>Interest rates increased 1.3%</strong>
+                    Your BBTMX funds saw a gain of $4,900. Your goals accelerate.
+                  </p>
+                  <p class="news-date">Feb 12, 2026</p>
+                </div>
+                <div class="news-thumb teal">
+                  <img src="https://www.figma.com/api/mcp/asset/a2065b2b-a469-4044-a203-87db986bf12f" alt="">
+                </div>
+              </div>
+
+              <div class="news-divider"></div>
+
+              <div class="news-item">
+                <div class="news-copy">
+                  <p class="news-headline">
+                    <strong>U.S. markets bounce back</strong>
+                    Your US funds are outperforming your international funds (8.2%)
+                  </p>
+                  <p class="news-date">Feb 12, 2026</p>
+                </div>
+                <div class="news-thumb">
+                  <img src="https://www.figma.com/api/mcp/asset/eb1243db-c5c2-44b8-91b1-40af3ea3f62e" alt="">
+                </div>
+              </div>
+
+              <div class="news-divider"></div>
+
+              <div class="news-item">
+                <div class="news-copy">
+                  <p class="news-headline">
+                    <strong>VVO dividends received</strong>
+                    $361.21 paid out to you
+                  </p>
+                  <p class="news-date">Feb 12, 2026</p>
+                </div>
+                <div class="news-thumb-vvo">
+                  <img src="https://www.figma.com/api/mcp/asset/5797bcee-4090-47d1-99c4-2ad54eef58d4" alt="">
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- ════════════════════════════════
+             SECTION 2 — PORTFOLIO
+        ════════════════════════════════ -->
+        <section aria-label="Portfolio" data-reveal="2">
+          <div class="portfolio-top">
+            <div>
+              <h2 class="section-heading" style="margin-bottom:4px;">Portfolio</h2>
+              <div class="portfolio-amount">$1,658,762</div>
+            </div>
+            <button class="events-btn">Events : ON</button>
+          </div>
+
+          <!-- Time range tabs + badges -->
+          <div class="time-tabs">
+            <button class="ttab">1D</button>
+            <button class="ttab">1W</button>
+            <button class="ttab active">1Y</button>
+            <button class="ttab">5Y</button>
+            <button class="ttab">Max</button>
+            <span class="badge green">
+              <img src="https://www.figma.com/api/mcp/asset/19b90117-e41e-4694-8510-b0a719511619" alt="">
+              12.7% return
+            </span>
+            <span class="badge grey">Beating market avg. of 10.64%</span>
+          </div>
+
+          <!-- Chart (node 59-748: 1179×415 reference, positions as %) -->
+          <div class="chart-wrap">
+            <!-- Y-axis labels -->
+            <span class="c-ylabel" style="top:3.85%">1,000,000</span>
+            <span class="c-ylabel" style="top:25.8%">750,000</span>
+            <span class="c-ylabel" style="top:47.7%">500,000</span>
+            <span class="c-ylabel" style="top:69.6%">250,000</span>
+            <!-- Area fill (Line12) -->
+            <img class="c-img c-img-fill"
+                 src="https://www.figma.com/api/mcp/asset/2e5631ee-ead8-42c7-a64a-2422dc5115e1" alt="">
+            <!-- Main portfolio line (Line10) -->
+            <img class="c-img c-img-l1"
+                 src="https://www.figma.com/api/mcp/asset/0d9b94b4-2f2c-4840-9a42-ebeaba3b87f3" alt="">
+            <!-- Secondary line (Line11) -->
+            <img class="c-img c-img-l2"
+                 src="https://www.figma.com/api/mcp/asset/3a07f936-857f-4c62-9f56-6a19d90a02ba" alt="">
+            <!-- Baseline -->
+            <div class="c-baseline"></div>
+            <!-- X-axis labels -->
+            <div class="c-xaxis">
+              <span>2021</span><span>2022</span><span>2023</span>
+              <span>2024</span><span>2025</span><span>2026</span>
+            </div>
+            <!-- Event annotations (tablet+ only) -->
+            <div class="c-ann" id="chartAnn">
+              <!-- $400,000 windfall (teal) -->
+              <div class="c-pill teal" style="left:8.3%;top:7.9%">
+                <img src="https://www.figma.com/api/mcp/asset/2f34ae2e-3228-4522-835c-391081b269d8" alt="">
+                $400,000 windfall
+              </div>
+              <div class="c-dropline" style="left:9.7%;top:15.4%;height:30.1%"></div>
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/00ce550c-bf94-4951-b273-883fc78f832c"
+                   alt="" style="left:8.9%;top:45.5%;width:16px;height:16px">
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/6da6cd4f-6f44-4e10-b087-6f94559dc88a"
+                   alt="" style="left:17.5%;top:57.3%;width:10px;height:10px">
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/a24f627c-9aa6-424c-bf2e-ec3be59fc4ad"
+                   alt="" style="left:23.1%;top:66.9%;width:16px;height:16px">
+              <!-- Global market flux (grey) -->
+              <div class="c-pill grey" style="left:22.5%;top:21.4%">
+                <img src="https://www.figma.com/api/mcp/asset/b21e0c22-f297-4e3d-bdce-fcd7c1434848" alt="">
+                Global market flux
+              </div>
+              <div class="c-dropline" style="left:24.0%;top:28.9%;height:38.1%"></div>
+              <!-- $250,000 transfer out (grey) -->
+              <div class="c-pill grey" style="left:50.3%;top:9.2%">
+                <img src="https://www.figma.com/api/mcp/asset/b21e0c22-f297-4e3d-bdce-fcd7c1434848" alt="">
+                $250,000 transfer out
+              </div>
+              <div class="c-dropline" style="left:51.7%;top:16.6%;height:37.8%"></div>
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/a24f627c-9aa6-424c-bf2e-ec3be59fc4ad"
+                   alt="" style="left:50.9%;top:54.4%;width:16px;height:16px">
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/00ce550c-bf94-4951-b273-883fc78f832c"
+                   alt="" style="left:70.1%;top:51.8%;width:16px;height:16px">
+              <!-- Began goal-based allocation (teal) -->
+              <div class="c-pill teal" style="left:69.4%;top:0%">
+                <img src="https://www.figma.com/api/mcp/asset/2f34ae2e-3228-4522-835c-391081b269d8" alt="">
+                Began goal-based allocation
+              </div>
+              <div class="c-dropline" style="left:70.9%;top:7.5%;height:44.8%"></div>
+              <!-- Small dots on lines -->
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/7919b52d-d8c0-4d96-8df0-ae4427bf5228"
+                   alt="" style="left:89.7%;top:9.6%;width:10px;height:10px">
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/7919b52d-d8c0-4d96-8df0-ae4427bf5228"
+                   alt="" style="left:78.5%;top:33.3%;width:10px;height:10px">
+              <img class="c-dot" src="https://www.figma.com/api/mcp/asset/7919b52d-d8c0-4d96-8df0-ae4427bf5228"
+                   alt="" style="left:63.4%;top:51.1%;width:10px;height:10px">
+            </div>
+          </div>
+
+          <!-- Nutshell + Breakdown -->
+          <div class="portfolio-bottom">
+
+            <!-- AI Nutshell -->
+            <div class="nutshell">
+              <span class="nutshell-spark">&#x2726;</span>
+              <div class="nutshell-body">
+                <p class="nutshell-heading">In a nutshell:</p>
+                <p>You're up $77k this year—strong gains across investments with steady upward momentum through 2024.</p>
+              </div>
+              <p class="nutshell-date">Feb 12, 2026</p>
+              <div class="nutshell-link">
+                Explore your performance
+                <img src="https://www.figma.com/api/mcp/asset/a40fb780-2d8d-45c9-970a-9f24aa2b86fd" alt="">
+              </div>
+            </div>
+
+            <!-- Account Breakdown -->
+            <div class="breakdown">
+              <div class="breakdown-title">Account breakdown</div>
+              <div class="breakdown-row">
+                <span class="lbl">Cash</span>
+                <span class="val">$1,758,762</span>
+              </div>
+              <div class="breakdown-row">
+                <span class="lbl">Investments</span>
+                <span class="val">$1,758,762</span>
+              </div>
+              <div class="breakdown-row">
+                <span class="lbl">Liabilities</span>
+                <span class="val">– $100,000</span>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- ════════════════════════════════
+             SECTION 3 — GOALS
+        ════════════════════════════════ -->
+        <section aria-label="Goals" data-reveal="3">
+          <h2 class="section-heading">Goals</h2>
+
+          <div class="goals-grid">
+
+            <!-- Retirement (purple) -->
+            <div class="goal-card goal-card-purple">
+              <div>
+                <div class="goal-title">Retirement</div>
+                <div class="goal-amount">$1,128,000 remaining</div>
+              </div>
+              <div class="goal-status">
+                <div class="goal-check">
+                  <svg viewBox="0 0 10 10"><polyline points="2,5.5 4,7.5 8,3"/></svg>
+                </div>
+                <span class="goal-on-track">On track</span>
+              </div>
+              <div class="goal-ring-outer" aria-hidden="true">
+                <img src="https://www.figma.com/api/mcp/asset/38acea3f-6f1f-4dc2-a373-2963fe247a37" alt="">
+              </div>
+              <div class="goal-ring-inner goal-ring-inner-lg" aria-hidden="true">
+                <img src="https://www.figma.com/api/mcp/asset/5db45037-2018-46e3-bbe8-97cbd99205a2" alt="">
+              </div>
+              <div class="goal-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 3h6l-.8 4.5A3.2 3.2 0 0 1 10 10a3.2 3.2 0 0 1-2.2-2.5L7 3z"/>
+                  <line x1="10" y1="10" x2="10" y2="15"/>
+                  <line x1="7.5" y1="15" x2="12.5" y2="15"/>
+                </svg>
+              </div>
+            </div>
+
+            <!-- Emergency fund (teal) -->
+            <div class="goal-card goal-card-teal">
+              <div>
+                <div class="goal-title">Emergency fund</div>
+                <div class="goal-amount">$52,150 remaining</div>
+              </div>
+              <div class="goal-status">
+                <div class="goal-check">
+                  <svg viewBox="0 0 10 10"><polyline points="2,5.5 4,7.5 8,3"/></svg>
+                </div>
+                <span class="goal-on-track">On track</span>
+              </div>
+              <div class="goal-ring-outer" aria-hidden="true">
+                <img src="https://www.figma.com/api/mcp/asset/63ff6600-b6b1-48ee-b430-25ef69b5d86e" alt="">
+              </div>
+              <div class="goal-ring-inner goal-ring-inner-sm" aria-hidden="true">
+                <img src="https://www.figma.com/api/mcp/asset/d93162f3-f6a4-4082-9c1d-e368e822d523" alt="">
+              </div>
+              <div class="goal-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 2.5L4 5v4.5C4 13.1 6.5 16 10 17.5c3.5-1.5 6-4.4 6-8V5L10 2.5z"/>
+                </svg>
+              </div>
+            </div>
+
+            <!-- New car (coral) -->
+            <div class="goal-card goal-card-coral">
+              <div>
+                <div class="goal-title">New car</div>
+                <div class="goal-amount">$52,150 remaining</div>
+              </div>
+              <div class="goal-status">
+                <div class="goal-check">
+                  <svg viewBox="0 0 10 10"><polyline points="2,5.5 4,7.5 8,3"/></svg>
+                </div>
+                <span class="goal-on-track">On track</span>
+              </div>
+              <div class="goal-ring-outer" aria-hidden="true">
+                <img src="https://www.figma.com/api/mcp/asset/63ff6600-b6b1-48ee-b430-25ef69b5d86e" alt="">
+              </div>
+              <div class="goal-ring-inner goal-ring-inner-sm" aria-hidden="true">
+                <img src="https://www.figma.com/api/mcp/asset/ecd25377-0268-4250-88b6-493964155ba9" alt="">
+              </div>
+              <div class="goal-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 11l1.5-4h9L16 11"/>
+                  <rect x="3" y="11" width="14" height="4.5" rx="1"/>
+                  <circle cx="6.5" cy="15.5" r="1.5" fill="rgba(255,255,255,0.85)" stroke="none"/>
+                  <circle cx="13.5" cy="15.5" r="1.5" fill="rgba(255,255,255,0.85)" stroke="none"/>
+                </svg>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Suggested goals -->
+          <div class="suggested-header">
+            <span class="spark">✦</span>
+            Suggested goals
+          </div>
+
+          <div class="suggested-card">
+            <div class="suggested-copy">
+              <div class="suggested-title">Save for tax season</div>
+              <div class="suggested-desc">Your recent $50K windfall may affect what you owe</div>
+            </div>
+            <div class="suggested-icon">
+              <img src="https://www.figma.com/api/mcp/asset/d8e45cbe-792c-42dd-b24a-0f3db923dd9c" alt="">
+            </div>
+          </div>
+        </section>
+
+      </div><!-- /content -->
+    </main>
+  </div><!-- /main-wrapper -->
+
+  <!-- ── BOTTOM NAV (mobile) ── -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <div class="bnav-item active">
+      <svg viewBox="0 0 24 24"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5Z"/><path d="M9 21V12h6v9"/></svg>
+      <span class="bnav-label">Overview</span>
+    </div>
+    <div class="bnav-item">
+      <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+      <span class="bnav-label">Accounts</span>
+    </div>
+    <div class="bnav-item">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+      <span class="bnav-label">Goals</span>
+    </div>
+    <div class="bnav-item">
+      <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span class="bnav-label">Portfolio</span>
+    </div>
+    <div class="bnav-item">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+      <span class="bnav-label">Profile</span>
+    </div>
+  </nav>
+
+  <script>
+    // ── PAGE LOAD ANIMATION ─────────────────────────────────────
+    // Matches Figma prototype: chrome (sidebar + header) is
+    // immediately visible; content sections reveal top-to-bottom.
+    // Uses two rAF calls so the browser paints the shell first,
+    // then body.loaded triggers the staggered CSS animations.
+    (function () {
+      var bar = document.getElementById('loadBar');
+
+      // Kick off once the DOM is ready
+      function kickLoad() {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            document.body.classList.add('loaded');
+            // Fade out + remove the progress bar after it finishes
+            if (bar) {
+              bar.classList.add('done');
+              bar.addEventListener('transitionend', function () {
+                bar.remove();
+              }, { once: true });
+            }
+          });
+        });
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', kickLoad);
+      } else {
+        kickLoad();
+      }
+    })();
+
+    // ── CHART ANNOTATIONS ───────────────────────────────────────
+    function syncAnnotations() {
+      var ann = document.getElementById('chartAnn');
+      if (ann) ann.style.display = window.innerWidth >= 768 ? 'block' : 'none';
+    }
+    syncAnnotations();
+    window.addEventListener('resize', syncAnnotations);
+
+    // ── TAB / NAV INTERACTIONS ──────────────────────────────────
+    document.querySelectorAll('.ttab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        document.querySelectorAll('.ttab').forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('.hnav-item').forEach(function (item) {
+      item.addEventListener('click', function () {
+        document.querySelectorAll('.hnav-item').forEach(function (i) { i.classList.remove('active'); });
+        item.classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('.bnav-item').forEach(function (item) {
+      item.addEventListener('click', function () {
+        document.querySelectorAll('.bnav-item').forEach(function (i) { i.classList.remove('active'); });
+        item.classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('.sidebar-nav-item').forEach(function (item) {
+      item.addEventListener('click', function () {
+        document.querySelectorAll('.sidebar-nav-item').forEach(function (i) { i.classList.remove('active'); });
+        item.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
